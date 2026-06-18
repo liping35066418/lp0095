@@ -1,0 +1,144 @@
+import { Router, type Request, type Response } from 'express'
+
+const router = Router()
+
+interface CalculationParams {
+  discountRate: number
+  estimatedFootTraffic: number
+  averagePrice: number
+}
+
+interface CalculationResult {
+  normal: {
+    footTraffic: number
+    salesVolume: number
+    totalRevenue: number
+    profit: number
+  }
+  promotion: {
+    footTraffic: number
+    discountRate: number
+    salesVolume: number
+    totalRevenue: number
+    profit: number
+    discountCost: number
+  }
+  comparison: {
+    revenueDiff: number
+    revenueDiffPercent: number
+    profitDiff: number
+    profitDiffPercent: number
+    trafficGrowth: number
+    trafficGrowthPercent: number
+  }
+}
+
+function calculatePromotion(params: CalculationParams): CalculationResult {
+  const { discountRate, estimatedFootTraffic, averagePrice } = params
+
+  const normalFootTraffic = Math.round(estimatedFootTraffic * 0.6)
+  const normalConversionRate = 0.35
+  const normalSalesVolume = Math.round(normalFootTraffic * normalConversionRate)
+  const normalTotalRevenue = normalSalesVolume * averagePrice
+  const costRatio = 0.55
+  const normalProfit = normalTotalRevenue * (1 - costRatio)
+
+  const promotionConversionRate = 0.55
+  const promotionSalesVolume = Math.round(estimatedFootTraffic * promotionConversionRate)
+  const promotionUnitPrice = averagePrice * (discountRate / 100)
+  const promotionTotalRevenue = promotionSalesVolume * promotionUnitPrice
+  const discountCost = promotionSalesVolume * (averagePrice - promotionUnitPrice)
+  const promotionProfit = promotionTotalRevenue - promotionSalesVolume * averagePrice * costRatio
+
+  const revenueDiff = promotionTotalRevenue - normalTotalRevenue
+  const revenueDiffPercent = normalTotalRevenue > 0 ? (revenueDiff / normalTotalRevenue) * 100 : 0
+  const profitDiff = promotionProfit - normalProfit
+  const profitDiffPercent = normalProfit > 0 ? (profitDiff / normalProfit) * 100 : 0
+  const trafficGrowth = estimatedFootTraffic - normalFootTraffic
+  const trafficGrowthPercent = normalFootTraffic > 0 ? (trafficGrowth / normalFootTraffic) * 100 : 0
+
+  return {
+    normal: {
+      footTraffic: normalFootTraffic,
+      salesVolume: normalSalesVolume,
+      totalRevenue: Math.round(normalTotalRevenue * 100) / 100,
+      profit: Math.round(normalProfit * 100) / 100,
+    },
+    promotion: {
+      footTraffic: estimatedFootTraffic,
+      discountRate: discountRate,
+      salesVolume: promotionSalesVolume,
+      totalRevenue: Math.round(promotionTotalRevenue * 100) / 100,
+      profit: Math.round(promotionProfit * 100) / 100,
+      discountCost: Math.round(discountCost * 100) / 100,
+    },
+    comparison: {
+      revenueDiff: Math.round(revenueDiff * 100) / 100,
+      revenueDiffPercent: Math.round(revenueDiffPercent * 100) / 100,
+      profitDiff: Math.round(profitDiff * 100) / 100,
+      profitDiffPercent: Math.round(profitDiffPercent * 100) / 100,
+      trafficGrowth: trafficGrowth,
+      trafficGrowthPercent: Math.round(trafficGrowthPercent * 100) / 100,
+    },
+  }
+}
+
+router.post('/calculate', (req: Request, res: Response): void => {
+  try {
+    const { discountRate, estimatedFootTraffic, averagePrice } = req.body
+
+    if (
+      typeof discountRate !== 'number' ||
+      typeof estimatedFootTraffic !== 'number' ||
+      typeof averagePrice !== 'number'
+    ) {
+      res.status(400).json({
+        success: false,
+        error: '参数格式错误，请确保所有参数均为数字',
+      })
+      return
+    }
+
+    if (discountRate <= 0 || discountRate > 100) {
+      res.status(400).json({
+        success: false,
+        error: '折扣比例应在 0-100 之间',
+      })
+      return
+    }
+
+    if (estimatedFootTraffic <= 0) {
+      res.status(400).json({
+        success: false,
+        error: '预估到店客流必须大于 0',
+      })
+      return
+    }
+
+    if (averagePrice <= 0) {
+      res.status(400).json({
+        success: false,
+        error: '商品平均售价必须大于 0',
+      })
+      return
+    }
+
+    const result = calculatePromotion({
+      discountRate,
+      estimatedFootTraffic,
+      averagePrice,
+    })
+
+    res.status(200).json({
+      success: true,
+      data: result,
+    })
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: '测算失败，请稍后重试',
+    })
+  }
+})
+
+export default router
