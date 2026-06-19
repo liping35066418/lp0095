@@ -11,6 +11,7 @@ import {
   Percent,
   ArrowRight,
   Sparkles,
+  AlertTriangle,
 } from 'lucide-react'
 
 interface NormalData {
@@ -38,16 +39,27 @@ interface ComparisonData {
   trafficGrowthPercent: number
 }
 
+interface ModelParams {
+  normalFootTrafficRatio: number
+  normalConversionRate: number
+  promotionConversionRate: number
+  costRatio: number
+}
+
 interface CalculationResult {
   normal: NormalData
   promotion: PromotionData
   comparison: ComparisonData
+  modelParams: ModelParams
 }
+
+type DiscountFormat = 'percent' | 'zhe'
 
 export default function Home() {
   const [discountRate, setDiscountRate] = useState<number>(80)
   const [estimatedFootTraffic, setEstimatedFootTraffic] = useState<number>(500)
   const [averagePrice, setAveragePrice] = useState<number>(128)
+  const [discountFormat, setDiscountFormat] = useState<DiscountFormat>('percent')
   const [result, setResult] = useState<CalculationResult | null>(null)
   const [loading, setLoading] = useState<boolean>(false)
   const [error, setError] = useState<string>('')
@@ -101,6 +113,34 @@ export default function Home() {
     return `${sign}${value.toFixed(2)}%`
   }
 
+  const formatDiscountDisplay = (rate: number): string => {
+    if (discountFormat === 'percent') {
+      return String(rate)
+    }
+    const zhe = rate / 10
+    return Number.isInteger(zhe) ? String(zhe) : zhe.toFixed(1)
+  }
+
+  const formatDiscountSuffix = (): string => {
+    return discountFormat === 'percent' ? '%' : '折'
+  }
+
+  const formatQuickButton = (val: number): string => {
+    if (discountFormat === 'percent') {
+      return `${val}%`
+    }
+    const zhe = val / 10
+    return Number.isInteger(zhe) ? `${zhe}折` : `${zhe.toFixed(1)}折`
+  }
+
+  const formatRangeLabel = (val: number): string => {
+    if (discountFormat === 'percent') {
+      return `${val}%`
+    }
+    const zhe = val / 10
+    return Number.isInteger(zhe) ? `${zhe}折` : `${zhe.toFixed(1)}折`
+  }
+
   const getDiffIcon = (value: number) => {
     if (value > 0) return <TrendingUp className="w-4 h-4 text-emerald-500" />
     if (value < 0) return <TrendingDown className="w-4 h-4 text-red-500" />
@@ -118,6 +158,8 @@ export default function Home() {
     if (value < 0) return 'bg-red-50 text-red-700'
     return 'bg-gray-50 text-gray-700'
   }
+
+  const isLoss = result && result.promotion.profit < 0
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-amber-50 via-orange-50 to-rose-50">
@@ -138,19 +180,43 @@ export default function Home() {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
           <div className="bg-white rounded-2xl shadow-lg p-6 border border-amber-100">
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-12 h-12 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center">
-                <Percent className="w-6 h-6 text-white" />
+            <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center">
+                  <Percent className="w-6 h-6 text-white" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-gray-800">节日折扣比例</h3>
+                  <p className="text-sm text-gray-500">活动期间商品折扣</p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-lg font-semibold text-gray-800">节日折扣比例</h3>
-                <p className="text-sm text-gray-500">活动期间商品折扣</p>
+              <div className="flex items-center bg-gray-100 rounded-lg p-1">
+                <button
+                  onClick={() => setDiscountFormat('percent')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
+                    discountFormat === 'percent'
+                      ? 'bg-white text-amber-600 shadow-sm'
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  百分比
+                </button>
+                <button
+                  onClick={() => setDiscountFormat('zhe')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
+                    discountFormat === 'zhe'
+                      ? 'bg-white text-amber-600 shadow-sm'
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  几折
+                </button>
               </div>
             </div>
             <div className="space-y-4">
               <div className="flex items-baseline justify-between">
-                <span className="text-4xl font-bold text-amber-600">{discountRate}</span>
-                <span className="text-gray-500">%</span>
+                <span className="text-4xl font-bold text-amber-600">{formatDiscountDisplay(discountRate)}</span>
+                <span className="text-gray-500">{formatDiscountSuffix()}</span>
               </div>
               <input
                 type="range"
@@ -161,9 +227,9 @@ export default function Home() {
                 className="w-full h-2 bg-amber-100 rounded-lg appearance-none cursor-pointer accent-amber-500"
               />
               <div className="flex justify-between text-xs text-gray-400">
-                <span>10%</span>
-                <span>50%</span>
-                <span>100%</span>
+                <span>{formatRangeLabel(10)}</span>
+                <span>{formatRangeLabel(50)}</span>
+                <span>{formatRangeLabel(100)}</span>
               </div>
               <div className="flex gap-2">
                 {[70, 80, 85, 90].map((val) => (
@@ -176,7 +242,7 @@ export default function Home() {
                         : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
                     }`}
                   >
-                    {val}折
+                    {formatQuickButton(val)}
                   </button>
                 ))}
               </div>
@@ -297,6 +363,22 @@ export default function Home() {
 
         {result && !loading && (
           <div className="space-y-6">
+            {isLoss && (
+              <div className="bg-red-50 border-2 border-red-200 rounded-2xl p-5 flex items-start gap-4">
+                <div className="w-10 h-10 bg-red-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <AlertTriangle className="w-6 h-6 text-red-600" />
+                </div>
+                <div>
+                  <h4 className="text-lg font-bold text-red-700 mb-1">活动亏损警告</h4>
+                  <p className="text-red-600 text-sm">
+                    当前{formatDiscountSuffix() === '折' ? `${formatDiscountDisplay(discountRate)}折` : `${discountRate}%`}折扣力度下，
+                    活动预估利润为 {formatCurrency(result.promotion.profit)}，将产生亏损。
+                    建议提高折扣比例或增加客流预估。
+                  </p>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white rounded-xl shadow-md p-5 border-l-4 border-amber-500">
                 <div className="flex items-center gap-2 text-gray-500 text-sm mb-2">
@@ -324,16 +406,28 @@ export default function Home() {
                 </p>
               </div>
 
-              <div className="bg-white rounded-xl shadow-md p-5 border-l-4 border-rose-500">
-                <div className="flex items-center gap-2 text-gray-500 text-sm mb-2">
-                  <Calculator className="w-4 h-4" />
-                  <span>活动预估利润</span>
+              <div
+                className={`rounded-xl shadow-md p-5 border-l-4 ${
+                  isLoss
+                    ? 'bg-red-50 border-red-500'
+                    : 'bg-white border-rose-500'
+                }`}
+              >
+                <div className="flex items-center gap-2 text-sm mb-2">
+                  <Calculator className={`w-4 h-4 ${isLoss ? 'text-red-500' : 'text-gray-500'}`} />
+                  <span className={isLoss ? 'text-red-600 font-medium' : 'text-gray-500'}>活动预估利润</span>
                 </div>
-                <div className="text-2xl font-bold text-rose-600">
+                <div className={`text-2xl font-bold ${isLoss ? 'text-red-600' : 'text-rose-600'}`}>
                   {formatCurrency(result.promotion.profit)}
                 </div>
-                <div className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full mt-1 ${getDiffBg(result.comparison.profitDiff)}`}>
-                  {getDiffIcon(result.comparison.profitDiff)}
+                <div className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full mt-1 ${
+                  isLoss ? 'bg-red-100 text-red-700' : getDiffBg(result.comparison.profitDiff)
+                }`}>
+                  {isLoss ? (
+                    <TrendingDown className="w-4 h-4 text-red-600" />
+                  ) : (
+                    getDiffIcon(result.comparison.profitDiff)
+                  )}
                   <span>{formatPercent(result.comparison.profitDiffPercent)}</span>
                 </div>
               </div>
@@ -504,14 +598,26 @@ export default function Home() {
                       </td>
                     </tr>
 
-                    <tr className="hover:bg-rose-50/50 transition-colors">
+                    <tr
+                      className={`transition-colors ${
+                        isLoss
+                          ? 'hover:bg-red-50/70 bg-red-50/50'
+                          : 'hover:bg-rose-50/50'
+                      }`}
+                    >
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 bg-rose-50 rounded-lg flex items-center justify-center">
-                            <TrendingUp className="w-5 h-5 text-rose-500" />
+                          <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
+                            isLoss ? 'bg-red-100' : 'bg-rose-50'
+                          }`}>
+                            {isLoss ? (
+                              <TrendingDown className="w-5 h-5 text-red-600" />
+                            ) : (
+                              <TrendingUp className="w-5 h-5 text-rose-500" />
+                            )}
                           </div>
                           <div>
-                            <p className="font-medium text-gray-800">预估利润</p>
+                            <p className={`font-medium ${isLoss ? 'text-red-700' : 'text-gray-800'}`}>预估利润</p>
                             <p className="text-xs text-gray-400">扣除成本后收益</p>
                           </div>
                         </div>
@@ -522,13 +628,19 @@ export default function Home() {
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <span className="text-lg font-semibold text-rose-600">
+                        <span className={`text-lg font-semibold ${isLoss ? 'text-red-600' : 'text-rose-600'}`}>
                           {formatCurrency(result.promotion.profit)}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <span className={`inline-flex items-center gap-1 font-medium ${getDiffColor(result.comparison.profitDiff)}`}>
-                          {getDiffIcon(result.comparison.profitDiff)}
+                        <span className={`inline-flex items-center gap-1 font-medium ${
+                          isLoss ? 'text-red-600' : getDiffColor(result.comparison.profitDiff)
+                        }`}>
+                          {isLoss ? (
+                            <TrendingDown className="w-4 h-4 text-red-600" />
+                          ) : (
+                            getDiffIcon(result.comparison.profitDiff)
+                          )}
                           {formatCurrency(result.comparison.profitDiff)}
                           <span className="text-sm">({formatPercent(result.comparison.profitDiffPercent)})</span>
                         </span>
@@ -547,15 +659,24 @@ export default function Home() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-amber-700">
                 <div className="flex items-start gap-2">
                   <ArrowRight className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                  <p>日常客流按活动预估客流的 60% 计算，转化率 35%</p>
+                  <p>
+                    日常客流按活动预估客流的 {Math.round(result.modelParams.normalFootTrafficRatio * 100)}% 计算，
+                    转化率 {Math.round(result.modelParams.normalConversionRate * 100)}%
+                  </p>
                 </div>
                 <div className="flex items-start gap-2">
                   <ArrowRight className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                  <p>活动期间转化率提升至 55%，商品按折扣比例销售</p>
+                  <p>
+                    活动期间转化率提升至 {Math.round(result.modelParams.promotionConversionRate * 100)}%，
+                    商品按{discountFormat === 'percent' ? '折扣比例' : `${formatDiscountDisplay(discountRate)}折`}销售
+                  </p>
                 </div>
                 <div className="flex items-start gap-2">
                   <ArrowRight className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                  <p>商品成本占售价的 55%，利润 = 营收 - 商品成本</p>
+                  <p>
+                    商品成本占售价的 {Math.round(result.modelParams.costRatio * 100)}%，
+                    利润 = 营收 - 商品成本
+                  </p>
                 </div>
               </div>
             </div>

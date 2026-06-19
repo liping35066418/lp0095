@@ -8,6 +8,13 @@ interface CalculationParams {
   averagePrice: number
 }
 
+interface ModelParams {
+  normalFootTrafficRatio: number
+  normalConversionRate: number
+  promotionConversionRate: number
+  costRatio: number
+}
+
 interface CalculationResult {
   normal: {
     footTraffic: number
@@ -31,24 +38,29 @@ interface CalculationResult {
     trafficGrowth: number
     trafficGrowthPercent: number
   }
+  modelParams: ModelParams
+}
+
+const MODEL_PARAMS: ModelParams = {
+  normalFootTrafficRatio: 0.6,
+  normalConversionRate: 0.35,
+  promotionConversionRate: 0.55,
+  costRatio: 0.55,
 }
 
 function calculatePromotion(params: CalculationParams): CalculationResult {
   const { discountRate, estimatedFootTraffic, averagePrice } = params
 
-  const normalFootTraffic = Math.round(estimatedFootTraffic * 0.6)
-  const normalConversionRate = 0.35
-  const normalSalesVolume = Math.round(normalFootTraffic * normalConversionRate)
+  const normalFootTraffic = Math.round(estimatedFootTraffic * MODEL_PARAMS.normalFootTrafficRatio)
+  const normalSalesVolume = Math.round(normalFootTraffic * MODEL_PARAMS.normalConversionRate)
   const normalTotalRevenue = normalSalesVolume * averagePrice
-  const costRatio = 0.55
-  const normalProfit = normalTotalRevenue * (1 - costRatio)
+  const normalProfit = normalTotalRevenue * (1 - MODEL_PARAMS.costRatio)
 
-  const promotionConversionRate = 0.55
-  const promotionSalesVolume = Math.round(estimatedFootTraffic * promotionConversionRate)
+  const promotionSalesVolume = Math.round(estimatedFootTraffic * MODEL_PARAMS.promotionConversionRate)
   const promotionUnitPrice = averagePrice * (discountRate / 100)
   const promotionTotalRevenue = promotionSalesVolume * promotionUnitPrice
   const discountCost = promotionSalesVolume * (averagePrice - promotionUnitPrice)
-  const promotionProfit = promotionTotalRevenue - promotionSalesVolume * averagePrice * costRatio
+  const promotionProfit = promotionTotalRevenue - promotionSalesVolume * averagePrice * MODEL_PARAMS.costRatio
 
   const revenueDiff = promotionTotalRevenue - normalTotalRevenue
   const revenueDiffPercent = normalTotalRevenue > 0 ? (revenueDiff / normalTotalRevenue) * 100 : 0
@@ -80,6 +92,7 @@ function calculatePromotion(params: CalculationParams): CalculationResult {
       trafficGrowth: trafficGrowth,
       trafficGrowthPercent: Math.round(trafficGrowthPercent * 100) / 100,
     },
+    modelParams: MODEL_PARAMS,
   }
 }
 
