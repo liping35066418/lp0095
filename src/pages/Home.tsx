@@ -12,6 +12,8 @@ import {
   ArrowRight,
   Sparkles,
   AlertTriangle,
+  Calendar,
+  AlertCircle,
 } from 'lucide-react'
 
 interface NormalData {
@@ -28,6 +30,8 @@ interface PromotionData {
   totalRevenue: number
   profit: number
   discountCost: number
+  originalPriceRevenue: number
+  discountRatio: number
 }
 
 interface ComparisonData {
@@ -51,6 +55,7 @@ interface CalculationResult {
   promotion: PromotionData
   comparison: ComparisonData
   modelParams: ModelParams
+  breakEvenDiscountRate: number
 }
 
 type DiscountFormat = 'percent' | 'zhe'
@@ -59,6 +64,7 @@ export default function Home() {
   const [discountRate, setDiscountRate] = useState<number>(80)
   const [estimatedFootTraffic, setEstimatedFootTraffic] = useState<number>(500)
   const [averagePrice, setAveragePrice] = useState<number>(128)
+  const [activityDays, setActivityDays] = useState<number>(1)
   const [discountFormat, setDiscountFormat] = useState<DiscountFormat>('percent')
   const [result, setResult] = useState<CalculationResult | null>(null)
   const [loading, setLoading] = useState<boolean>(false)
@@ -77,6 +83,7 @@ export default function Home() {
           discountRate,
           estimatedFootTraffic,
           averagePrice,
+          activityDays,
         }),
       })
       const data = await response.json()
@@ -90,7 +97,7 @@ export default function Home() {
     } finally {
       setLoading(false)
     }
-  }, [discountRate, estimatedFootTraffic, averagePrice])
+  }, [discountRate, estimatedFootTraffic, averagePrice, activityDays])
 
   useEffect(() => {
     fetchCalculation()
@@ -160,6 +167,8 @@ export default function Home() {
   }
 
   const isLoss = result && result.promotion.profit < 0
+  const isHighDiscountRatio = result && result.promotion.discountRatio > 30
+  const isBelowBreakEven = result && discountRate < result.breakEvenDiscountRate
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-amber-50 via-orange-50 to-rose-50">
@@ -178,11 +187,17 @@ export default function Home() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-          <div className="bg-white rounded-2xl shadow-lg p-6 border border-amber-100">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-8">
+          <div className={`bg-white rounded-2xl shadow-lg p-6 border transition-colors ${
+            isHighDiscountRatio ? 'border-purple-300 bg-purple-50/30' : 'border-amber-100'
+          }`}>
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center">
+                <div className={`w-12 h-12 rounded-xl flex items-center justify-center transition-colors ${
+                  isHighDiscountRatio
+                    ? 'bg-gradient-to-br from-purple-400 to-violet-500'
+                    : 'bg-gradient-to-br from-amber-400 to-orange-500'
+                }`}>
                   <Percent className="w-6 h-6 text-white" />
                 </div>
                 <div>
@@ -215,17 +230,45 @@ export default function Home() {
             </div>
             <div className="space-y-4">
               <div className="flex items-baseline justify-between">
-                <span className="text-4xl font-bold text-amber-600">{formatDiscountDisplay(discountRate)}</span>
+                <span className={`text-4xl font-bold transition-colors ${
+                  isHighDiscountRatio ? 'text-purple-600' : 'text-amber-600'
+                }`}>{formatDiscountDisplay(discountRate)}</span>
                 <span className="text-gray-500">{formatDiscountSuffix()}</span>
               </div>
-              <input
-                type="range"
-                min="10"
-                max="100"
-                value={discountRate}
-                onChange={(e) => setDiscountRate(Number(e.target.value))}
-                className="w-full h-2 bg-amber-100 rounded-lg appearance-none cursor-pointer accent-amber-500"
-              />
+              {result && (
+                <div className="relative">
+                  <div
+                    className="absolute top-0 h-8 border-l-2 border-dashed border-red-500 z-10 pointer-events-none"
+                    style={{ left: `${((result.breakEvenDiscountRate - 10) / 90) * 100}%` }}
+                  >
+                    <div className="absolute -top-5 -left-1/2 whitespace-nowrap bg-red-500 text-white text-xs px-2 py-0.5 rounded">
+                      保本线 {formatRangeLabel(result.breakEvenDiscountRate)}
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min="10"
+                    max="100"
+                    value={discountRate}
+                    onChange={(e) => setDiscountRate(Number(e.target.value))}
+                    className={`w-full h-2 rounded-lg appearance-none cursor-pointer relative z-20 ${
+                      isBelowBreakEven
+                        ? 'bg-gradient-to-r from-red-200 via-amber-100 to-amber-100 accent-red-500'
+                        : 'bg-amber-100 accent-amber-500'
+                    }`}
+                  />
+                </div>
+              )}
+              {!result && (
+                <input
+                  type="range"
+                  min="10"
+                  max="100"
+                  value={discountRate}
+                  onChange={(e) => setDiscountRate(Number(e.target.value))}
+                  className="w-full h-2 bg-amber-100 rounded-lg appearance-none cursor-pointer accent-amber-500"
+                />
+              )}
               <div className="flex justify-between text-xs text-gray-400">
                 <span>{formatRangeLabel(10)}</span>
                 <span>{formatRangeLabel(50)}</span>
@@ -346,6 +389,55 @@ export default function Home() {
               </div>
             </div>
           </div>
+
+          <div className="bg-white rounded-2xl shadow-lg p-6 border border-indigo-100">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="w-12 h-12 bg-gradient-to-br from-indigo-400 to-blue-500 rounded-xl flex items-center justify-center">
+                <Calendar className="w-6 h-6 text-white" />
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold text-gray-800">活动天数</h3>
+                <p className="text-sm text-gray-500">促销活动持续天数</p>
+              </div>
+            </div>
+            <div className="space-y-4">
+              <div className="flex items-baseline justify-between">
+                <span className="text-4xl font-bold text-indigo-600">
+                  {activityDays}
+                </span>
+                <span className="text-gray-500">天</span>
+              </div>
+              <input
+                type="range"
+                min="1"
+                max="30"
+                step="1"
+                value={activityDays}
+                onChange={(e) => setActivityDays(Number(e.target.value))}
+                className="w-full h-2 bg-indigo-100 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+              />
+              <div className="flex justify-between text-xs text-gray-400">
+                <span>1天</span>
+                <span>15天</span>
+                <span>30天</span>
+              </div>
+              <div className="flex gap-2">
+                {[1, 3, 7, 14].map((val) => (
+                  <button
+                    key={val}
+                    onClick={() => setActivityDays(val)}
+                    className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all ${
+                      activityDays === val
+                        ? 'bg-indigo-500 text-white shadow-md'
+                        : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                    }`}
+                  >
+                    {val}天
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
 
         {error && (
@@ -379,7 +471,22 @@ export default function Home() {
               </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {isHighDiscountRatio && !isLoss && (
+              <div className="bg-purple-50 border-2 border-purple-200 rounded-2xl p-5 flex items-start gap-4">
+                <div className="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <AlertCircle className="w-6 h-6 text-purple-600" />
+                </div>
+                <div>
+                  <h4 className="text-lg font-bold text-purple-700 mb-1">让利过高提醒</h4>
+                  <p className="text-purple-600 text-sm">
+                    当前让利率为 {result.promotion.discountRatio.toFixed(2)}%，超过 30% 警戒值。
+                    虽然仍可盈利，但优惠力度偏大，建议适当提高折扣比例以优化投入产出比。
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
               <div className="bg-white rounded-xl shadow-md p-5 border-l-4 border-amber-500">
                 <div className="flex items-center gap-2 text-gray-500 text-sm mb-2">
                   <ShoppingBag className="w-4 h-4" />
@@ -445,6 +552,32 @@ export default function Home() {
                   <span>{formatPercent(result.comparison.trafficGrowthPercent)}</span>
                 </div>
               </div>
+
+              <div className={`rounded-xl shadow-md p-5 border-l-4 ${
+                isHighDiscountRatio
+                  ? 'bg-purple-50 border-purple-500'
+                  : 'bg-white border-violet-500'
+              }`}>
+                <div className="flex items-center gap-2 text-sm mb-2">
+                  <Percent className={`w-4 h-4 ${isHighDiscountRatio ? 'text-purple-500' : 'text-gray-500'}`} />
+                  <span className={isHighDiscountRatio ? 'text-purple-600 font-medium' : 'text-gray-500'}>让利率</span>
+                </div>
+                <div className={`text-2xl font-bold ${isHighDiscountRatio ? 'text-purple-600' : 'text-violet-600'}`}>
+                  {result.promotion.discountRatio.toFixed(2)}%
+                </div>
+                <div className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full mt-1 ${
+                  isHighDiscountRatio
+                    ? 'bg-purple-100 text-purple-700'
+                    : 'bg-violet-50 text-violet-700'
+                }`}>
+                  {isHighDiscountRatio ? (
+                    <AlertCircle className="w-4 h-4 text-purple-600" />
+                  ) : (
+                    <span className="w-4 h-4 flex items-center justify-center">✓</span>
+                  )}
+                  <span>{isHighDiscountRatio ? '超过警戒值' : '合理范围'}</span>
+                </div>
+              </div>
             </div>
 
             <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
@@ -452,6 +585,9 @@ export default function Home() {
                 <h2 className="text-xl font-bold text-white flex items-center gap-2">
                   <Calculator className="w-6 h-6" />
                   日常营业 vs 活动期间 收益对比
+                  <span className="ml-2 text-sm font-normal bg-white/20 px-3 py-1 rounded-full">
+                    {activityDays}天累计
+                  </span>
                 </h2>
               </div>
               <div className="overflow-x-auto">
@@ -463,12 +599,14 @@ export default function Home() {
                         <span className="inline-flex items-center gap-2">
                           <span className="w-3 h-3 rounded-full bg-gray-400"></span>
                           日常营业
+                          <span className="text-xs font-normal text-gray-400">({activityDays}天)</span>
                         </span>
                       </th>
                       <th className="px-6 py-4 text-right text-sm font-semibold text-amber-600">
                         <span className="inline-flex items-center gap-2">
                           <span className="w-3 h-3 rounded-full bg-amber-500"></span>
                           节日活动
+                          <span className="text-xs font-normal text-amber-400">({activityDays}天)</span>
                         </span>
                       </th>
                       <th className="px-6 py-4 text-right text-sm font-semibold text-gray-700">差值</th>

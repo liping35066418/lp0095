@@ -6,6 +6,7 @@ interface CalculationParams {
   discountRate: number
   estimatedFootTraffic: number
   averagePrice: number
+  activityDays: number
 }
 
 interface ModelParams {
@@ -29,6 +30,8 @@ interface CalculationResult {
     totalRevenue: number
     profit: number
     discountCost: number
+    originalPriceRevenue: number
+    discountRatio: number
   }
   comparison: {
     revenueDiff: number
@@ -39,6 +42,7 @@ interface CalculationResult {
     trafficGrowthPercent: number
   }
   modelParams: ModelParams
+  breakEvenDiscountRate: number
 }
 
 const MODEL_PARAMS: ModelParams = {
@@ -49,40 +53,48 @@ const MODEL_PARAMS: ModelParams = {
 }
 
 function calculatePromotion(params: CalculationParams): CalculationResult {
-  const { discountRate, estimatedFootTraffic, averagePrice } = params
+  const { discountRate, estimatedFootTraffic, averagePrice, activityDays } = params
+
+  const days = Math.max(1, Math.min(30, activityDays))
 
   const normalFootTraffic = Math.round(estimatedFootTraffic * MODEL_PARAMS.normalFootTrafficRatio)
   const normalSalesVolume = Math.round(normalFootTraffic * MODEL_PARAMS.normalConversionRate)
-  const normalTotalRevenue = normalSalesVolume * averagePrice
+  const normalTotalRevenue = normalSalesVolume * averagePrice * days
   const normalProfit = normalTotalRevenue * (1 - MODEL_PARAMS.costRatio)
 
   const promotionSalesVolume = Math.round(estimatedFootTraffic * MODEL_PARAMS.promotionConversionRate)
   const promotionUnitPrice = averagePrice * (discountRate / 100)
-  const promotionTotalRevenue = promotionSalesVolume * promotionUnitPrice
-  const discountCost = promotionSalesVolume * (averagePrice - promotionUnitPrice)
-  const promotionProfit = promotionTotalRevenue - promotionSalesVolume * averagePrice * MODEL_PARAMS.costRatio
+  const promotionTotalRevenue = promotionSalesVolume * promotionUnitPrice * days
+  const originalPriceRevenue = promotionSalesVolume * averagePrice * days
+  const discountCost = promotionSalesVolume * (averagePrice - promotionUnitPrice) * days
+  const promotionProfit = promotionTotalRevenue - promotionSalesVolume * averagePrice * MODEL_PARAMS.costRatio * days
+  const discountRatio = originalPriceRevenue > 0 ? (discountCost / originalPriceRevenue) * 100 : 0
+
+  const breakEvenDiscountRate = MODEL_PARAMS.costRatio * 100
 
   const revenueDiff = promotionTotalRevenue - normalTotalRevenue
   const revenueDiffPercent = normalTotalRevenue > 0 ? (revenueDiff / normalTotalRevenue) * 100 : 0
   const profitDiff = promotionProfit - normalProfit
   const profitDiffPercent = normalProfit > 0 ? (profitDiff / normalProfit) * 100 : 0
-  const trafficGrowth = estimatedFootTraffic - normalFootTraffic
-  const trafficGrowthPercent = normalFootTraffic > 0 ? (trafficGrowth / normalFootTraffic) * 100 : 0
+  const trafficGrowth = (estimatedFootTraffic - normalFootTraffic) * days
+  const trafficGrowthPercent = normalFootTraffic > 0 ? (trafficGrowth / (normalFootTraffic * days)) * 100 : 0
 
   return {
     normal: {
-      footTraffic: normalFootTraffic,
-      salesVolume: normalSalesVolume,
+      footTraffic: normalFootTraffic * days,
+      salesVolume: normalSalesVolume * days,
       totalRevenue: Math.round(normalTotalRevenue * 100) / 100,
       profit: Math.round(normalProfit * 100) / 100,
     },
     promotion: {
-      footTraffic: estimatedFootTraffic,
+      footTraffic: estimatedFootTraffic * days,
       discountRate: discountRate,
-      salesVolume: promotionSalesVolume,
+      salesVolume: promotionSalesVolume * days,
       totalRevenue: Math.round(promotionTotalRevenue * 100) / 100,
       profit: Math.round(promotionProfit * 100) / 100,
       discountCost: Math.round(discountCost * 100) / 100,
+      originalPriceRevenue: Math.round(originalPriceRevenue * 100) / 100,
+      discountRatio: Math.round(discountRatio * 100) / 100,
     },
     comparison: {
       revenueDiff: Math.round(revenueDiff * 100) / 100,
@@ -93,17 +105,19 @@ function calculatePromotion(params: CalculationParams): CalculationResult {
       trafficGrowthPercent: Math.round(trafficGrowthPercent * 100) / 100,
     },
     modelParams: MODEL_PARAMS,
+    breakEvenDiscountRate: Math.round(breakEvenDiscountRate * 100) / 100,
   }
 }
 
 router.post('/calculate', (req: Request, res: Response): void => {
   try {
-    const { discountRate, estimatedFootTraffic, averagePrice } = req.body
+    const { discountRate, estimatedFootTraffic, averagePrice, activityDays = 1 } = req.body
 
     if (
       typeof discountRate !== 'number' ||
       typeof estimatedFootTraffic !== 'number' ||
-      typeof averagePrice !== 'number'
+      typeof averagePrice !== 'number' ||
+      typeof activityDays !== 'number'
     ) {
       res.status(400).json({
         success: false,
@@ -136,10 +150,19 @@ router.post('/calculate', (req: Request, res: Response): void => {
       return
     }
 
+    if (activityDays < 1 || activityDays > 30) {
+      res.status(400).json({
+        success: false,
+        error: '活动天数应在 1-30 之间',
+      })
+      return
+    }
+
     const result = calculatePromotion({
       discountRate,
       estimatedFootTraffic,
       averagePrice,
+      activityDays,
     })
 
     res.status(200).json({
